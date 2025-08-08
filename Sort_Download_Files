@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Thư mục gốc & đích
+SOURCE_DIR="$HOME/Downloads"
+DEST_DIR="$SOURCE_DIR/Sapxep"
+
+# Tạo các thư mục phân loại
+mkdir -p "$DEST_DIR"/{Documents,Applications,Photos,Videos,Music,Archives,Others}
+
+# Duyệt file (không vào Sapxep)
+find "$SOURCE_DIR" -type f ! -path "$DEST_DIR/*" -print0 |
+while IFS= read -r -d '' file; do
+  dir=$(dirname "$file")
+  name=$(basename "$file")
+
+  # 1) Đổi tên lowercase
+  lower="$(echo "$name" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$name" != "$lower" ]]; then
+    mv "$dir/$name" "$dir/$lower"
+    file="$dir/$lower"
+    name="$lower"
+  fi
+
+  # 2) Lấy ext (lowercase)
+  ext="${name##*.}"
+  ext="$(echo "$ext" | tr '[:upper:]' '[:lower:]')"
+
+  # 3) Chọn category
+  case "$ext" in
+    pdf|doc|docx|txt|xls|xlsx|ppt|pptx|odt|rtf)       category="Documents" ;;
+    exe|msi|cab|com|pkg|app|dmg|bat|sh|jar)           category="Applications" ;;
+    jpg|jpeg|png|gif|bmp|tiff|heic|webp|raw|svg)      category="Photos" ;;
+    mp4|mkv|mov|avi|flv|wmv|mpeg|3gp|m4v)             category="Videos" ;;
+    mp3|wav|aac|flac|ogg|wma|m4a)                     category="Music" ;;
+    zip|rar|tar|gz|7z|bz2|iso)                       category="Archives" ;;
+    *)                                                category="Others" ;;
+  esac
+
+  dest_folder="$DEST_DIR/$category"
+  mkdir -p "$dest_folder"
+
+  # 4) Xử lý trùng
+  dest_path="$dest_folder/$name"
+  if [[ ! -e "$dest_path" ]]; then
+    mv "$file" "$dest_path"
+    echo "Moved: $name → $category/"
+  else
+    src_size=$(stat -f%z "$file")
+    dst_size=$(stat -f%z "$dest_path")
+    if [[ $src_size -eq $dst_size ]]; then
+      echo "Duplicate same size, deleting: $file"
+      rm "$file"
+    else
+      base="${name%.*}"
+      suf=1
+      while [[ -e "$dest_folder/${base}_$suf.$ext" ]]; do
+        suf=$((suf+1))
+      done
+      new_name="${base}_$suf.$ext"
+      mv "$file" "$dest_folder/$new_name"
+      echo "Moved with suffix: $new_name → $category/"
+    fi
+  fi
+done
+
+echo "🗂️  Done! All files sorted into $DEST_DIR."
